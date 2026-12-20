@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Unduh semua foto produk resmi ke assets/img/products
+# Jalankan dari folder utama website:  bash tools/download-foto-produk.sh
+set -e
+mkdir -p assets/img/products
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/2026012112000740123E5134.png" -o "assets/img/products/tmax.png" && echo "OK  TMAX"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/202611200927559241V.png" -o "assets/img/products/xmax-250.png" && echo "OK  XMAX 250"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/202612071517426268X.png" -o "assets/img/products/nmax.png" && echo "OK  NMAX"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/2026020516255618687C33585.png" -o "assets/img/products/aerox-alpha.png" && echo "OK  Aerox Alpha"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/202601210138425928P94164.png" -o "assets/img/products/lexi-lx-155.png" && echo "OK  LEXi LX 155"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/2023022109405058553S83237.png" -o "assets/img/products/nmax-155.png" && echo "OK  NMAX 155"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/2023102519190474792T91675.png" -o "assets/img/products/aerox-155.png" && echo "OK  Aerox 155"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/2026012314263490145D59534.png" -o "assets/img/products/grand-filano.png" && echo "OK  Grand Filano"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/2026012315293027645K32651.png" -o "assets/img/products/fazzio.png" && echo "OK  Fazzio"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/202604021124218894J.png" -o "assets/img/products/gear-ultima.png" && echo "OK  Gear Ultima"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/2024031507431441417B35284.png" -o "assets/img/products/gear-125.png" && echo "OK  GEAR 125"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/202612071549039968S.png" -o "assets/img/products/freego-125.png" && echo "OK  FreeGo 125"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/2025070409402252373C51406.png" -o "assets/img/products/x-ride-125.png" && echo "OK  X-Ride 125"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/202612041446114832F.png" -o "assets/img/products/mio-m3-125.png" && echo "OK  Mio M3 125"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/202302210939153521B87826.png" -o "assets/img/products/fino-125.png" && echo "OK  Fino 125"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/2025012015110954865E18335.png" -o "assets/img/products/xsr-155.png" && echo "OK  XSR 155"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/2024072510414155568H76580.png" -o "assets/img/products/r15.png" && echo "OK  R15"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/2025012015411993760O36900.png" -o "assets/img/products/r25.png" && echo "OK  R25"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/2025012015192887371O6508.png" -o "assets/img/products/mt-25.png" && echo "OK  MT-25"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/2025012015144954158N49912.png" -o "assets/img/products/mt-15.png" && echo "OK  MT-15"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/2023022109421344125G78257.png" -o "assets/img/products/vixion-155.png" && echo "OK  VIXION 155"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/2026012216283431324H51389.png" -o "assets/img/products/wr155r.png" && echo "OK  WR155R"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/202606031052219193A.png" -o "assets/img/products/yz125x.png" && echo "OK  YZ125X"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/202606031053343044T.png" -o "assets/img/products/yz250x.png" && echo "OK  YZ250X"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/202606031050479381F.png" -o "assets/img/products/yz250fx.png" && echo "OK  YZ250FX"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/202606190939128383S.png" -o "assets/img/products/mx-king-150.png" && echo "OK  MX King 150"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/2025061108344332282O17129.png" -o "assets/img/products/jupiter-z1.png" && echo "OK  Jupiter Z1"
+curl -fsSL "https://www.yamaha-motor.co.id/uploads/products/featured_image/2023060510573539478H29934.png" -o "assets/img/products/vega-force.png" && echo "OK  Vega Force"
+sed -i.bak "s/useLocalImages: false/useLocalImages: true/" assets/js/data.js && rm -f assets/js/data.js.bak
+echo "Selesai. Foto produk siap dipakai."
