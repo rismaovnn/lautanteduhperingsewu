@@ -57,12 +57,12 @@
    {
     "image": "assets/img/galeri-bengkel-1.webp",
     "title": "Bengkel Resmi Yamaha",
-    "caption": "Teknisi berseragam Yamaha melayani servis"
+    "caption": "Teknisi berseragam Yamaha melayani service"
    },
    {
     "image": "assets/img/galeri-bengkel-2.webp",
     "title": "Area Administrasi Bengkel",
-    "caption": "Pendaftaran servis dan administrasi pelanggan"
+    "caption": "Pendaftaran service dan administrasi pelanggan"
    }
   ]
  },
@@ -742,9 +742,9 @@
   {
    "label": "Diskon Service",
    "title": "Hemat Perawatan Berkala",
-   "desc": "Diskon jasa servis dan ganti oli Yamalube di bengkel resmi kami. Booking servis tanpa antre.",
-   "cta": "Booking Servis",
-   "message": "Halo Admin, saya ingin booking servis motor Yamaha.",
+   "desc": "Diskon jasa service dan ganti oli Yamalube di bengkel resmi kami. Booking service tanpa antre.",
+   "cta": "Booking Service",
+   "message": "Halo Admin, saya ingin booking service motor Yamaha.",
    "icon": "fa-screwdriver-wrench",
    "image": ""
   },
@@ -773,9 +773,9 @@
   "delayMs": 1200,
   "image": "",
   "label": "Promo Spesial",
-  "title": "Servis Gratis untuk Pembelian Unit Baru",
+  "title": "Service Gratis untuk Pembelian Unit Baru",
   "desc": "Setiap pembelian motor Yamaha bulan ini mendapatkan paket perawatan berkala dan konsultasi gratis dari teknisi bersertifikat kami.",
   "ctaText": "Klaim via WhatsApp",
-  "ctaMessage": "Halo Admin Dealer Yamaha Lampung, saya ingin info promo servis gratis untuk pembelian unit baru."
+  "ctaMessage": "Halo Admin Dealer Yamaha Lampung, saya ingin info promo service gratis untuk pembelian unit baru."
  }
 }

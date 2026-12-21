@@ -308,8 +308,8 @@ const PROMOS = [
     desc: "Nikmati potongan harga khusus untuk pembelian unit tertentu selama periode promo berlangsung.",
     cta: "Cek Unit Promo", message: "Halo Admin, saya ingin tahu unit yang dapat cashback.", icon: "fa-sack-dollar", image: "" },
   { label: "Diskon Service", title: "Hemat Perawatan Berkala",
-    desc: "Diskon jasa servis dan ganti oli Yamalube di bengkel resmi kami. Booking servis tanpa antre.",
-    cta: "Booking Servis", message: "Halo Admin, saya ingin booking servis motor Yamaha.", icon: "fa-screwdriver-wrench", image: "" },
+    desc: "Diskon jasa service dan ganti oli Yamalube di bengkel resmi kami. Booking service tanpa antre.",
+    cta: "Booking Service", message: "Halo Admin, saya ingin booking service motor Yamaha.", icon: "fa-screwdriver-wrench", image: "" },
   { label: "Event Dealer",   title: "Test Ride Day",
     desc: "Rasakan langsung performa NMAX, Aerox Alpha, hingga XMAX 250 bersama tim sales kami.",
     cta: "Daftar Test Ride", message: "Halo Admin, saya ingin daftar test ride.", icon: "fa-flag-checkered", image: "" },
@@ -330,8 +330,8 @@ const POPUP = {
   delayMs: 1200,
   image: "", // contoh: "assets/img/popup-promo.webp"
   label: "Promo Spesial",
-  title: "Servis Gratis untuk Pembelian Unit Baru",
+  title: "Service Gratis untuk Pembelian Unit Baru",
   desc: "Setiap pembelian motor Yamaha bulan ini mendapatkan paket perawatan berkala dan konsultasi gratis dari teknisi bersertifikat kami.",
   ctaText: "Klaim via WhatsApp",
-  ctaMessage: "Halo Admin Dealer Yamaha Lampung, saya ingin info promo servis gratis untuk pembelian unit baru."
+  ctaMessage: "Halo Admin Dealer Yamaha Lampung, saya ingin info promo service gratis untuk pembelian unit baru."
 };

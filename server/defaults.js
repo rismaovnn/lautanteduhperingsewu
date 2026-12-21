@@ -19,8 +19,8 @@ const OFFER_DEFAULT = {
 
 const GALLERY_DEFAULT = [
   { image: 'assets/img/galeri-showroom.webp', title: 'Showroom Lautan Teduh Pringsewu', caption: 'Unit Yamaha terbaru bisa dilihat langsung' },
-  { image: 'assets/img/galeri-bengkel-1.webp', title: 'Bengkel Resmi Yamaha', caption: 'Teknisi berseragam Yamaha melayani servis' },
-  { image: 'assets/img/galeri-bengkel-2.webp', title: 'Area Administrasi Bengkel', caption: 'Pendaftaran servis dan administrasi pelanggan' },
+  { image: 'assets/img/galeri-bengkel-1.webp', title: 'Bengkel Resmi Yamaha', caption: 'Teknisi berseragam Yamaha melayani service' },
+  { image: 'assets/img/galeri-bengkel-2.webp', title: 'Area Administrasi Bengkel', caption: 'Pendaftaran service dan administrasi pelanggan' },
 ];
 
 module.exports = { WA_BUBBLE_DEFAULT, OFFER_DEFAULT, GALLERY_DEFAULT };

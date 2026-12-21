@@ -502,7 +502,7 @@
   }
 
   /* =====================  PROMO  ===================== */
-  const PROMO_ICONS = [['fa-hand-holding-dollar', 'Kredit / uang muka'], ['fa-sack-dollar', 'Cashback'], ['fa-percent', 'Diskon'], ['fa-screwdriver-wrench', 'Servis'], ['fa-flag-checkered', 'Event'], ['fa-gift', 'Hadiah'], ['fa-motorcycle', 'Motor'], ['fa-tag', 'Harga spesial'], ['fa-star', 'Unggulan'], ['fa-bolt', 'Cepat'], ['fa-shield-halved', 'Garansi'], ['fa-calendar-check', 'Jadwal']];
+  const PROMO_ICONS = [['fa-hand-holding-dollar', 'Kredit / uang muka'], ['fa-sack-dollar', 'Cashback'], ['fa-percent', 'Diskon'], ['fa-screwdriver-wrench', 'Service'], ['fa-flag-checkered', 'Event'], ['fa-gift', 'Hadiah'], ['fa-motorcycle', 'Motor'], ['fa-tag', 'Harga spesial'], ['fa-star', 'Unggulan'], ['fa-bolt', 'Cepat'], ['fa-shield-halved', 'Garansi'], ['fa-calendar-check', 'Jadwal']];
   let renderPromoList = null;
 
   async function pagePromos() {
