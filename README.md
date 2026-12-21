@@ -24,7 +24,7 @@ vercel.json  pengaturan Vercel
 
 ## A. Menjalankan di komputer
 
-Butuh Node.js 18 atau lebih baru.
+Butuh Node.js 18 atau lebih baru (di Vercel, versi diatur lewat "engines" di package.json; ikuti versi yang disarankan Vercel).
 
 ```bash
 npm install
