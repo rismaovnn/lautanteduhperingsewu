@@ -1,14 +1,14 @@
 'use strict';
-const fs = require('fs');
-const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
 const bcrypt = require('bcryptjs');
 const cfg = require('../config');
-const { db, now, getSetting, setSetting, log } = require('../db');
+const { all, get, run, batch, now, getSetting, setSettingStmt, log } = require('../db');
 const S = require('../security');
-const { invalidate, CATEGORIES, WA_BUBBLE_DEFAULT, OFFER_DEFAULT, GALLERY_DEFAULT } = require('../dataJs');
+const { saveImage } = require('../storage');
+const { invalidate, CATEGORIES } = require('../dataJs');
+const { WA_BUBBLE_DEFAULT, OFFER_DEFAULT, GALLERY_DEFAULT } = require('../defaults');
 
 const router = express.Router();
 router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
@@ -16,78 +16,80 @@ router.use(express.json({ limit: '200kb' }));
 router.use(S.sameOrigin);
 
 const DUMMY_HASH = bcrypt.hashSync('tidak-dipakai-untuk-login', 12);
-const wrap = (fn) => (req, res, next) => { try { Promise.resolve(fn(req, res, next)).catch(next); } catch (e) { next(e); } };
+// semua handler bersifat async; kesalahan diteruskan ke penangan error di app.js
+const A = (fn) => (req, res, next) => { Promise.resolve(fn(req, res, next)).catch(next); };
 
 /* =====================  Sesi & akun  ===================== */
-router.post('/login', wrap(async (req, res) => {
+router.post('/login', A(async (req, res) => {
   const username = S.clean(req.body?.username).slice(0, 60);
   const password = String(req.body?.password ?? '').slice(0, 200);
   const keys = [`ip:${req.ip}`, `user:${username.toLowerCase()}`];
   for (const k of keys) {
-    const c = S.loginLimiter.check(k);
+    const c = await S.loginLimiter.check(k);
     if (!c.ok) {
       res.set('Retry-After', String(c.retryAfter));
       return res.status(429).json({ error: `Terlalu banyak percobaan. Coba lagi dalam ${Math.ceil(c.retryAfter / 60)} menit.` });
     }
   }
-  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+  const user = await get('SELECT * FROM users WHERE username = ?', [username]);
   const ok = await bcrypt.compare(password, user ? user.password_hash : DUMMY_HASH);
   if (!user || !ok) {
-    keys.forEach((k) => S.loginLimiter.fail(k));
+    for (const k of keys) await S.loginLimiter.fail(k);
     return res.status(401).json({ error: 'Nama pengguna atau kata sandi salah.' });
   }
-  S.loginLimiter.clear(keys[1]);
-  S.destroySession(req, res);
-  const csrf = S.createSession(req, res, user.id);
-  log(user.username, 'Masuk ke admin');
+  await S.loginLimiter.clear(keys[1]);
+  await S.destroySession(req, res);
+  const csrf = await S.createSession(req, res, user.id);
+  await log(user.username, 'Masuk ke admin');
   res.json({ user: { username: user.username, mustChange: !!user.must_change }, csrf });
 }));
 
-router.post('/logout', (req, res) => {
-  S.destroySession(req, res);
+router.post('/logout', A(async (req, res) => {
+  await S.destroySession(req, res);
   res.json({ ok: true });
-});
+}));
 
-router.get('/me', (req, res) => {
-  const s = S.loadSession(req);
+router.get('/me', A(async (req, res) => {
+  const s = await S.loadSession(req);
   if (!s) return res.status(401).json({ error: 'Belum masuk.' });
   res.json({ user: s.user, csrf: s.csrf });
-});
+}));
 
 // ---- Semua rute di bawah ini wajib login (dan CSRF untuk perubahan data) ----
 router.use(S.requireAuth);
 
-router.post('/password', wrap(async (req, res) => {
+router.post('/password', A(async (req, res) => {
   const current = String(req.body?.current ?? '');
   const next = String(req.body?.next ?? '');
-  const row = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  const row = await get('SELECT * FROM users WHERE id = ?', [req.user.id]);
   if (!(await bcrypt.compare(current, row.password_hash))) throw new S.ValidationError('Kata sandi saat ini salah.', 'current');
   if (next.length < 10) throw new S.ValidationError('Kata sandi baru minimal 10 karakter.', 'next');
   if (next.length > 100) throw new S.ValidationError('Kata sandi baru maksimal 100 karakter.', 'next');
   if (next === current) throw new S.ValidationError('Kata sandi baru harus berbeda dari yang lama.', 'next');
   if (next.toLowerCase().includes(row.username.toLowerCase())) throw new S.ValidationError('Kata sandi tidak boleh memuat nama pengguna.', 'next');
-  db.prepare('UPDATE users SET password_hash = ?, must_change = 0 WHERE id = ?').run(await bcrypt.hash(next, 12), row.id);
-  db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(row.id, req.session.hash);
-  log(row.username, 'Mengganti kata sandi');
+  await run('UPDATE users SET password_hash = ?, must_change = 0 WHERE id = ?', [await bcrypt.hash(next, 12), row.id]);
+  await run('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?', [row.id, req.session.hash]);
+  await log(row.username, 'Mengganti kata sandi');
   res.json({ ok: true });
 }));
 
 router.use(S.blockIfMustChange);
 
 /* =====================  Ringkasan  ===================== */
-router.get('/summary', (req, res) => {
-  const c = (sql) => db.prepare(sql).get().c;
+router.get('/summary', A(async (req, res) => {
+  const c = async (sql) => (await get(sql)).c;
+  const popup = (await getSetting('popup')) || {};
   res.json({
-    productsActive: c('SELECT COUNT(*) c FROM products WHERE active = 1'),
-    productsHidden: c('SELECT COUNT(*) c FROM products WHERE active = 0'),
-    productsNoImage: c("SELECT COUNT(*) c FROM products WHERE active = 1 AND image = ''"),
-    productsNoPrice: c('SELECT COUNT(*) c FROM products WHERE active = 1 AND price = 0'),
-    promosActive: c('SELECT COUNT(*) c FROM promos WHERE active = 1'),
-    promosHidden: c('SELECT COUNT(*) c FROM promos WHERE active = 0'),
-    popup: { enabled: !!(getSetting('popup') || {}).enabled, title: (getSetting('popup') || {}).title || '' },
-    activity: db.prepare('SELECT at, username, action, detail FROM activity ORDER BY id DESC LIMIT 12').all(),
+    productsActive: await c('SELECT COUNT(*) c FROM products WHERE active = 1'),
+    productsHidden: await c('SELECT COUNT(*) c FROM products WHERE active = 0'),
+    productsNoImage: await c("SELECT COUNT(*) c FROM products WHERE active = 1 AND image = ''"),
+    productsNoPrice: await c('SELECT COUNT(*) c FROM products WHERE active = 1 AND price = 0'),
+    promosActive: await c('SELECT COUNT(*) c FROM promos WHERE active = 1'),
+    promosHidden: await c('SELECT COUNT(*) c FROM promos WHERE active = 0'),
+    popup: { enabled: !!popup.enabled, title: popup.title || '' },
+    activity: await all('SELECT at, username, action, detail FROM activity ORDER BY id DESC LIMIT 12'),
   });
-});
+}));
 
 /* =====================  Produk  ===================== */
 const productOut = (r) => ({
@@ -111,7 +113,7 @@ function productIn(b) {
     active: b.active === undefined || S.bool(b.active) ? 1 : 0,
   };
 }
-const getProduct = (id) => db.prepare('SELECT * FROM products WHERE id = ?').get(id);
+const getProduct = (id) => get('SELECT * FROM products WHERE id = ?', [id]);
 const idParam = (req) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 1) throw new S.ValidationError('ID tidak valid.');
@@ -119,78 +121,75 @@ const idParam = (req) => {
 };
 const notFound = (what) => Object.assign(new Error(`${what} tidak ditemukan.`), { status: 404 });
 
-router.get('/products', (req, res) => {
-  res.json({ items: db.prepare('SELECT * FROM products ORDER BY sort_order, id').all().map(productOut), categories: CATEGORIES });
-});
-router.post('/products', (req, res) => {
+router.get('/products', A(async (req, res) => {
+  res.json({ items: (await all('SELECT * FROM products ORDER BY sort_order, id')).map(productOut), categories: CATEGORIES });
+}));
+router.post('/products', A(async (req, res) => {
   const v = productIn(req.body || {});
-  const max = db.prepare('SELECT COALESCE(MAX(sort_order), -1) m FROM products').get().m;
-  const info = db.prepare(`INSERT INTO products(name, series, category, cc, price, badge, price_label, image, url, desc, active, sort_order, updated_at)
-    VALUES(@name, @series, @category, @cc, @price, @badge, @price_label, @image, @url, @desc, @active, @sort_order, @t)`)
-    .run({ ...v, sort_order: max + 1, t: now() });
+  const max = (await get('SELECT COALESCE(MAX(sort_order), -1) m FROM products')).m;
+  const info = await run(`INSERT INTO products(name, series, category, cc, price, badge, price_label, image, url, desc, active, sort_order, updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  [v.name, v.series, v.category, v.cc, v.price, v.badge, v.price_label, v.image, v.url, v.desc, v.active, max + 1, now()]);
   invalidate();
-  log(req.user.username, 'Menambah produk', v.name);
-  res.status(201).json(productOut(getProduct(info.lastInsertRowid)));
-});
-router.put('/products/:id', (req, res) => {
+  await log(req.user.username, 'Menambah produk', v.name);
+  res.status(201).json(productOut(await getProduct(info.lastInsertRowid)));
+}));
+router.put('/products/:id', A(async (req, res) => {
   const id = idParam(req);
-  if (!getProduct(id)) throw notFound('Produk');
+  if (!(await getProduct(id))) throw notFound('Produk');
   const v = productIn(req.body || {});
-  db.prepare(`UPDATE products SET name=@name, series=@series, category=@category, cc=@cc, price=@price, badge=@badge,
-    price_label=@price_label, image=@image, url=@url, desc=@desc, active=@active, updated_at=@t WHERE id=@id`)
-    .run({ ...v, id, t: now() });
+  await run(`UPDATE products SET name=?, series=?, category=?, cc=?, price=?, badge=?, price_label=?, image=?, url=?, desc=?, active=?, updated_at=? WHERE id=?`,
+    [v.name, v.series, v.category, v.cc, v.price, v.badge, v.price_label, v.image, v.url, v.desc, v.active, now(), id]);
   invalidate();
-  log(req.user.username, 'Mengubah produk', v.name);
-  res.json(productOut(getProduct(id)));
-});
-router.patch('/products/:id/active', (req, res) => {
+  await log(req.user.username, 'Mengubah produk', v.name);
+  res.json(productOut(await getProduct(id)));
+}));
+router.patch('/products/:id/active', A(async (req, res) => {
   const id = idParam(req);
-  const p = getProduct(id);
+  const p = await getProduct(id);
   if (!p) throw notFound('Produk');
   const active = S.bool(req.body?.active) ? 1 : 0;
-  db.prepare('UPDATE products SET active = ?, updated_at = ? WHERE id = ?').run(active, now(), id);
+  await run('UPDATE products SET active = ?, updated_at = ? WHERE id = ?', [active, now(), id]);
   invalidate();
-  log(req.user.username, active ? 'Menampilkan produk' : 'Menyembunyikan produk', p.name);
-  res.json(productOut(getProduct(id)));
-});
-router.post('/products/:id/duplicate', (req, res) => {
+  await log(req.user.username, active ? 'Menampilkan produk' : 'Menyembunyikan produk', p.name);
+  res.json(productOut(await getProduct(id)));
+}));
+router.post('/products/:id/duplicate', A(async (req, res) => {
   const id = idParam(req);
-  const p = getProduct(id);
+  const p = await getProduct(id);
   if (!p) throw notFound('Produk');
-  const t = now();
-  const info = db.transaction(() => {
-    db.prepare('UPDATE products SET sort_order = sort_order + 1 WHERE sort_order > ?').run(p.sort_order);
-    return db.prepare(`INSERT INTO products(name, series, category, cc, price, badge, price_label, image, url, desc, active, sort_order, updated_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,0,?,?)`)
-      .run(`${p.name} (salinan)`.slice(0, 80), p.series, p.category, p.cc, p.price, p.badge, p.price_label, p.image, p.url, p.desc, p.sort_order + 1, t);
-  })();
+  const rs = await batch([
+    { sql: 'UPDATE products SET sort_order = sort_order + 1 WHERE sort_order > ?', args: [p.sort_order] },
+    { sql: `INSERT INTO products(name, series, category, cc, price, badge, price_label, image, url, desc, active, sort_order, updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,0,?,?)`,
+    args: [`${p.name} (salinan)`.slice(0, 80), p.series, p.category, p.cc, p.price, p.badge, p.price_label, p.image, p.url, p.desc, p.sort_order + 1, now()] },
+  ]);
   invalidate();
-  log(req.user.username, 'Menduplikat produk', p.name);
-  res.status(201).json(productOut(getProduct(info.lastInsertRowid)));
-});
-router.delete('/products/:id', (req, res) => {
+  await log(req.user.username, 'Menduplikat produk', p.name);
+  res.status(201).json(productOut(await getProduct(rs[1].lastInsertRowid)));
+}));
+router.delete('/products/:id', A(async (req, res) => {
   const id = idParam(req);
-  const p = getProduct(id);
+  const p = await getProduct(id);
   if (!p) throw notFound('Produk');
-  db.prepare('DELETE FROM products WHERE id = ?').run(id);
+  await run('DELETE FROM products WHERE id = ?', [id]);
   invalidate();
-  log(req.user.username, 'Menghapus produk', p.name);
+  await log(req.user.username, 'Menghapus produk', p.name);
   res.json({ ok: true });
-});
+}));
 
 function reorder(table, label) {
-  return (req, res) => {
+  return A(async (req, res) => {
     const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number) : null;
-    const existing = db.prepare(`SELECT id FROM ${table}`).all().map((r) => r.id).sort((a, b) => a - b);
+    const existing = (await all(`SELECT id FROM ${table}`)).map((r) => r.id).sort((a, b) => a - b);
     if (!ids || ids.length !== existing.length || [...ids].sort((a, b) => a - b).some((v, i) => v !== existing[i])) {
       throw new S.ValidationError('Daftar urutan tidak cocok. Muat ulang halaman lalu coba lagi.');
     }
-    const upd = db.prepare(`UPDATE ${table} SET sort_order = ? WHERE id = ?`);
-    db.transaction(() => ids.forEach((id, i) => upd.run(i, id)))();
+    await batch(ids.map((id, i) => ({ sql: `UPDATE ${table} SET sort_order = ? WHERE id = ?`, args: [i, id] })));
     invalidate();
-    log(req.user.username, `Mengubah urutan ${label}`);
+    await log(req.user.username, `Mengubah urutan ${label}`);
     res.json({ ok: true });
-  };
+  });
 }
 router.post('/products/reorder', reorder('products', 'produk'));
 
@@ -213,55 +212,55 @@ function promoIn(b) {
     active: b.active === undefined || S.bool(b.active) ? 1 : 0,
   };
 }
-const getPromo = (id) => db.prepare('SELECT * FROM promos WHERE id = ?').get(id);
-router.get('/promos', (req, res) => {
-  res.json({ items: db.prepare('SELECT * FROM promos ORDER BY sort_order, id').all().map(promoOut) });
-});
-router.post('/promos', (req, res) => {
+const getPromo = (id) => get('SELECT * FROM promos WHERE id = ?', [id]);
+router.get('/promos', A(async (req, res) => {
+  res.json({ items: (await all('SELECT * FROM promos ORDER BY sort_order, id')).map(promoOut) });
+}));
+router.post('/promos', A(async (req, res) => {
   const v = promoIn(req.body || {});
-  const max = db.prepare('SELECT COALESCE(MAX(sort_order), -1) m FROM promos').get().m;
-  const info = db.prepare(`INSERT INTO promos(label, title, desc, cta, message, icon, image, active, sort_order, updated_at)
-    VALUES(@label, @title, @desc, @cta, @message, @icon, @image, @active, @sort_order, @t)`).run({ ...v, sort_order: max + 1, t: now() });
+  const max = (await get('SELECT COALESCE(MAX(sort_order), -1) m FROM promos')).m;
+  const info = await run(`INSERT INTO promos(label, title, desc, cta, message, icon, image, active, sort_order, updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?)`, [v.label, v.title, v.desc, v.cta, v.message, v.icon, v.image, v.active, max + 1, now()]);
   invalidate();
-  log(req.user.username, 'Menambah promo', v.title);
-  res.status(201).json(promoOut(getPromo(info.lastInsertRowid)));
-});
-router.put('/promos/:id', (req, res) => {
+  await log(req.user.username, 'Menambah promo', v.title);
+  res.status(201).json(promoOut(await getPromo(info.lastInsertRowid)));
+}));
+router.put('/promos/:id', A(async (req, res) => {
   const id = idParam(req);
-  if (!getPromo(id)) throw notFound('Promo');
+  if (!(await getPromo(id))) throw notFound('Promo');
   const v = promoIn(req.body || {});
-  db.prepare(`UPDATE promos SET label=@label, title=@title, desc=@desc, cta=@cta, message=@message, icon=@icon,
-    image=@image, active=@active, updated_at=@t WHERE id=@id`).run({ ...v, id, t: now() });
+  await run('UPDATE promos SET label=?, title=?, desc=?, cta=?, message=?, icon=?, image=?, active=?, updated_at=? WHERE id=?',
+    [v.label, v.title, v.desc, v.cta, v.message, v.icon, v.image, v.active, now(), id]);
   invalidate();
-  log(req.user.username, 'Mengubah promo', v.title);
-  res.json(promoOut(getPromo(id)));
-});
-router.patch('/promos/:id/active', (req, res) => {
+  await log(req.user.username, 'Mengubah promo', v.title);
+  res.json(promoOut(await getPromo(id)));
+}));
+router.patch('/promos/:id/active', A(async (req, res) => {
   const id = idParam(req);
-  const p = getPromo(id);
+  const p = await getPromo(id);
   if (!p) throw notFound('Promo');
   const active = S.bool(req.body?.active) ? 1 : 0;
-  db.prepare('UPDATE promos SET active = ?, updated_at = ? WHERE id = ?').run(active, now(), id);
+  await run('UPDATE promos SET active = ?, updated_at = ? WHERE id = ?', [active, now(), id]);
   invalidate();
-  log(req.user.username, active ? 'Menampilkan promo' : 'Menyembunyikan promo', p.title);
-  res.json(promoOut(getPromo(id)));
-});
-router.delete('/promos/:id', (req, res) => {
+  await log(req.user.username, active ? 'Menampilkan promo' : 'Menyembunyikan promo', p.title);
+  res.json(promoOut(await getPromo(id)));
+}));
+router.delete('/promos/:id', A(async (req, res) => {
   const id = idParam(req);
-  const p = getPromo(id);
+  const p = await getPromo(id);
   if (!p) throw notFound('Promo');
-  db.prepare('DELETE FROM promos WHERE id = ?').run(id);
+  await run('DELETE FROM promos WHERE id = ?', [id]);
   invalidate();
-  log(req.user.username, 'Menghapus promo', p.title);
+  await log(req.user.username, 'Menghapus promo', p.title);
   res.json({ ok: true });
-});
+}));
 router.post('/promos/reorder', reorder('promos', 'promo'));
 
 /* =====================  Popup  ===================== */
-router.get('/popup', (req, res) => res.json(getSetting('popup') || {}));
-router.put('/popup', (req, res) => {
+router.get('/popup', A(async (req, res) => res.json((await getSetting('popup')) || {})));
+router.put('/popup', A(async (req, res) => {
   const b = req.body || {};
-  const old = getSetting('popup') || {};
+  const old = (await getSetting('popup')) || {};
   const v = {
     enabled: S.bool(b.enabled),
     id: old.id || '',
@@ -275,14 +274,14 @@ router.put('/popup', (req, res) => {
   };
   // id baru = popup muncul lagi untuk pengunjung yang pernah menutupnya
   if (S.bool(b.reshow) || !v.id) v.id = 'popup-' + Date.now().toString(36);
-  setSetting('popup', v);
+  const st = setSettingStmt('popup', v);
+  await run(st.sql, st.args);
   invalidate();
-  log(req.user.username, 'Mengubah popup', v.title);
+  await log(req.user.username, 'Mengubah popup', v.title);
   res.json(v);
-});
+}));
 
 /* =====================  Pengaturan website  ===================== */
-
 function offerIn(o) {
   const headIn = Array.isArray(o.headline) ? o.headline : [];
   const headline = [0, 1, 2].map((i) => S.str(headIn[i], 'offerL' + (i + 1), 'Judul baris ' + (i + 1), { max: 40 }));
@@ -311,16 +310,16 @@ function galleryIn(g) {
   })).filter((x) => x.image);
 }
 
-router.get('/site', (req, res) => {
-  const s = getSetting('site') || {};
+router.get('/site', A(async (req, res) => {
+  const s = (await getSetting('site')) || {};
   res.json({
     ...s,
     waBubble: { ...WA_BUBBLE_DEFAULT, ...(s.waBubble || {}) },
     offer: { ...OFFER_DEFAULT, ...(s.offer || {}) },
     gallery: Array.isArray(s.gallery) ? s.gallery : GALLERY_DEFAULT,
   });
-});
-router.put('/site', (req, res) => {
+}));
+router.put('/site', A(async (req, res) => {
   const b = req.body || {};
   let wa = String(b.whatsapp ?? '').replace(/\D/g, '');
   if (wa.startsWith('0')) wa = '62' + wa.slice(1);
@@ -352,11 +351,12 @@ router.put('/site', (req, res) => {
     aboutImage: S.safeUrl(b.aboutImage, 'aboutImage', 'Foto tentang kami'),
   };
   if (v.waBubble.enabled && !v.waBubble.title) throw new S.ValidationError('Judul gelembung wajib diisi bila gelembung diaktifkan.', 'waBubbleTitle');
-  setSetting('site', v);
+  const st = setSettingStmt('site', v);
+  await run(st.sql, st.args);
   invalidate();
-  log(req.user.username, 'Mengubah pengaturan website');
+  await log(req.user.username, 'Mengubah pengaturan website');
   res.json(v);
-});
+}));
 
 /* =====================  Unggah foto  ===================== */
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: cfg.maxUploadMb * 1024 * 1024, files: 1 } });
@@ -368,51 +368,46 @@ function sniff(buf) {
   if (buf.slice(0, 4).toString() === 'GIF8') return 'gif';
   return null;
 }
-router.post('/upload', (req, res, next) => {
-  const c = S.uploadLimiter.check(`up:${req.user.id}`);
+router.post('/upload', A(async (req, res) => {
+  const lim = `${req.user.id}`;
+  const c = await S.uploadLimiter.check(lim);
   if (!c.ok) return res.status(429).json({ error: 'Terlalu banyak unggahan. Tunggu beberapa menit.' });
-  S.uploadLimiter.fail(`up:${req.user.id}`);
-  upload.single('file')(req, res, (err) => {
-    if (err) {
-      const msg = err.code === 'LIMIT_FILE_SIZE' ? `Ukuran foto maksimal ${cfg.maxUploadMb} MB.` : 'Unggahan gagal.';
-      return res.status(400).json({ error: msg });
-    }
-    if (!req.file) return res.status(400).json({ error: 'Pilih file foto terlebih dahulu.' });
-    const ext = sniff(req.file.buffer);
-    if (!ext) return res.status(400).json({ error: 'Format tidak didukung. Gunakan PNG, JPG, WEBP, atau GIF.' });
-    const name = `${Date.now().toString(36)}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
-    fs.writeFileSync(path.join(cfg.uploadDir, name), req.file.buffer, { flag: 'wx' });
-    log(req.user.username, 'Mengunggah foto', name);
-    res.status(201).json({ url: `/uploads/${name}` });
-  });
-});
+  await S.uploadLimiter.fail(lim); // dihitung sebagai satu unggahan
+  await new Promise((resolve, reject) => upload.single('file')(req, res, (err) => (err ? reject(err) : resolve())));
+  if (!req.file) return res.status(400).json({ error: 'Pilih file foto terlebih dahulu.' });
+  const ext = sniff(req.file.buffer);
+  if (!ext) return res.status(400).json({ error: 'Format tidak didukung. Gunakan PNG, JPG, WEBP, atau GIF.' });
+  const name = `${Date.now().toString(36)}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
+  const url = await saveImage(name, req.file.buffer, ext);
+  await log(req.user.username, 'Mengunggah foto', name);
+  res.status(201).json({ url });
+}));
 
 /* =====================  Pengguna admin  ===================== */
-router.get('/users', (req, res) => {
+router.get('/users', A(async (req, res) => {
   res.json({
-    items: db.prepare('SELECT id, username, must_change, created_at FROM users ORDER BY id').all()
+    items: (await all('SELECT id, username, must_change, created_at FROM users ORDER BY id'))
       .map((u) => ({ id: u.id, username: u.username, mustChange: !!u.must_change, createdAt: u.created_at, me: u.id === req.user.id })),
   });
-});
-router.post('/users', wrap(async (req, res) => {
+}));
+router.post('/users', A(async (req, res) => {
   const username = S.clean(req.body?.username).toLowerCase();
   const password = String(req.body?.password ?? '');
   if (!/^[a-z0-9._-]{3,30}$/.test(username)) throw new S.ValidationError('Nama pengguna 3–30 karakter: huruf kecil, angka, titik, strip.', 'username');
   if (password.length < 10 || password.length > 100) throw new S.ValidationError('Kata sandi sementara minimal 10 karakter.', 'password');
-  if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) throw new S.ValidationError('Nama pengguna sudah dipakai.', 'username');
-  db.prepare('INSERT INTO users(username, password_hash, must_change, created_at) VALUES(?,?,1,?)')
-    .run(username, await bcrypt.hash(password, 12), now());
-  log(req.user.username, 'Menambah admin', username);
+  if (await get('SELECT 1 AS x FROM users WHERE username = ?', [username])) throw new S.ValidationError('Nama pengguna sudah dipakai.', 'username');
+  await run('INSERT INTO users(username, password_hash, must_change, created_at) VALUES(?,?,1,?)', [username, await bcrypt.hash(password, 12), now()]);
+  await log(req.user.username, 'Menambah admin', username);
   res.status(201).json({ ok: true });
 }));
-router.delete('/users/:id', (req, res) => {
+router.delete('/users/:id', A(async (req, res) => {
   const id = idParam(req);
   if (id === req.user.id) throw new S.ValidationError('Anda tidak bisa menghapus akun sendiri.');
-  const u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  const u = await get('SELECT * FROM users WHERE id = ?', [id]);
   if (!u) throw notFound('Admin');
-  db.prepare('DELETE FROM users WHERE id = ?').run(id);
-  log(req.user.username, 'Menghapus admin', u.username);
+  await batch([{ sql: 'DELETE FROM sessions WHERE user_id = ?', args: [id] }, { sql: 'DELETE FROM users WHERE id = ?', args: [id] }]);
+  await log(req.user.username, 'Menghapus admin', u.username);
   res.json({ ok: true });
-});
+}));
 
 module.exports = router;

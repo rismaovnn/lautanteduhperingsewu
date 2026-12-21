@@ -1,7 +1,7 @@
 'use strict';
 const crypto = require('crypto');
 const cfg = require('./config');
-const { db } = require('./db');
+const { get, run } = require('./db');
 
 const COOKIE = 'dyl_sid';
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -32,41 +32,42 @@ function clearSessionCookie(req, res) {
   res.append('Set-Cookie', parts.join('; '));
 }
 
-/* ---------- Sesi ---------- */
-function createSession(req, res, userId) {
+/* ---------- Sesi (disimpan di database) ---------- */
+async function createSession(req, res, userId) {
   const token = crypto.randomBytes(32).toString('base64url');
   const csrf = crypto.randomBytes(24).toString('base64url');
   const t = Date.now();
   const ttl = cfg.sessionHours * 3600 * 1000;
-  db.prepare('INSERT INTO sessions(token_hash, user_id, csrf, created_at, last_seen, expires_at, ip, ua) VALUES(?,?,?,?,?,?,?,?)')
-    .run(sha256(token), userId, csrf, t, t, t + ttl, req.ip || '', String(req.get('user-agent') || '').slice(0, 200));
+  await run('INSERT INTO sessions(token_hash, user_id, csrf, created_at, last_seen, expires_at, ip, ua) VALUES(?,?,?,?,?,?,?,?)',
+    [sha256(token), userId, csrf, t, t, t + ttl, req.ip || '', String(req.get('user-agent') || '').slice(0, 200)]);
+  // bersihkan sisa sesi dan catatan percobaan yang sudah kedaluwarsa
+  await run('DELETE FROM sessions WHERE expires_at < ?', [t]);
+  await run('DELETE FROM rate_limits WHERE reset_at < ?', [t]);
   setSessionCookie(req, res, token, Math.floor(ttl / 1000));
   return csrf;
 }
-function destroySession(req, res) {
+async function destroySession(req, res) {
   const token = parseCookies(req.headers.cookie)[COOKIE];
-  if (token) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
+  if (token) await run('DELETE FROM sessions WHERE token_hash = ?', [sha256(token)]);
   clearSessionCookie(req, res);
 }
-function loadSession(req) {
+async function loadSession(req) {
   const token = parseCookies(req.headers.cookie)[COOKIE];
   if (!token) return null;
-  const row = db.prepare(`SELECT s.token_hash, s.csrf, s.last_seen, s.expires_at, u.id AS uid, u.username, u.must_change
-    FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`).get(sha256(token));
+  const row = await get(`SELECT s.token_hash, s.csrf, s.last_seen, s.expires_at, u.id AS uid, u.username, u.must_change
+    FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`, [sha256(token)]);
   if (!row) return null;
   const t = Date.now();
   if (row.expires_at < t) {
-    db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(row.token_hash);
+    await run('DELETE FROM sessions WHERE token_hash = ?', [row.token_hash]);
     return null;
   }
   // perpanjang sesi (maksimal sekali per 5 menit)
   if (t - row.last_seen > 5 * 60 * 1000) {
-    db.prepare('UPDATE sessions SET last_seen = ?, expires_at = ? WHERE token_hash = ?')
-      .run(t, t + cfg.sessionHours * 3600 * 1000, row.token_hash);
+    await run('UPDATE sessions SET last_seen = ?, expires_at = ? WHERE token_hash = ?', [t, t + cfg.sessionHours * 3600 * 1000, row.token_hash]);
   }
   return { csrf: row.csrf, user: { id: row.uid, username: row.username, mustChange: !!row.must_change }, hash: row.token_hash };
 }
-setInterval(() => db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now()), 10 * 60 * 1000).unref();
 
 /* ---------- Middleware ---------- */
 function sameOrigin(req, res, next) {
@@ -78,19 +79,21 @@ function sameOrigin(req, res, next) {
   }
   next();
 }
-function requireAuth(req, res, next) {
-  const s = loadSession(req);
-  if (!s) return res.status(401).json({ error: 'Sesi berakhir. Silakan masuk lagi.' });
-  req.session = s;
-  req.user = s.user;
-  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
-    const sent = Buffer.from(String(req.get('x-csrf-token') || ''));
-    const real = Buffer.from(s.csrf);
-    if (sent.length !== real.length || !crypto.timingSafeEqual(sent, real)) {
-      return res.status(403).json({ error: 'Token keamanan tidak valid. Muat ulang halaman lalu coba lagi.' });
+async function requireAuth(req, res, next) {
+  try {
+    const s = await loadSession(req);
+    if (!s) return res.status(401).json({ error: 'Sesi berakhir. Silakan masuk lagi.' });
+    req.session = s;
+    req.user = s.user;
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      const sent = Buffer.from(String(req.get('x-csrf-token') || ''));
+      const real = Buffer.from(s.csrf);
+      if (sent.length !== real.length || !crypto.timingSafeEqual(sent, real)) {
+        return res.status(403).json({ error: 'Token keamanan tidak valid. Muat ulang halaman lalu coba lagi.' });
+      }
     }
-  }
-  next();
+    next();
+  } catch (e) { next(e); }
 }
 // Akun dengan kata sandi bawaan wajib menggantinya dulu.
 function blockIfMustChange(req, res, next) {
@@ -100,28 +103,28 @@ function blockIfMustChange(req, res, next) {
   next();
 }
 
-/* ---------- Pembatas percobaan (in-memory) ---------- */
-function makeLimiter({ max, windowMs }) {
-  const hits = new Map();
-  setInterval(() => { const t = Date.now(); for (const [k, v] of hits) if (v.reset < t) hits.delete(k); }, 60 * 1000).unref();
+/* ---------- Pembatas percobaan (disimpan di database, aman untuk banyak server) ---------- */
+function makeLimiter({ name, max, windowMs }) {
+  const k = (key) => `${name}:${key}`;
   return {
-    check(key) {
+    async check(key) {
+      const r = await get('SELECT count, reset_at FROM rate_limits WHERE key = ?', [k(key)]);
       const t = Date.now();
-      const v = hits.get(key);
-      if (!v || v.reset < t) return { ok: true };
-      return v.count >= max ? { ok: false, retryAfter: Math.ceil((v.reset - t) / 1000) } : { ok: true };
+      if (!r || r.reset_at < t) return { ok: true };
+      return r.count >= max ? { ok: false, retryAfter: Math.ceil((r.reset_at - t) / 1000) } : { ok: true };
     },
-    fail(key) {
+    async fail(key) {
       const t = Date.now();
-      const v = hits.get(key);
-      if (!v || v.reset < t) hits.set(key, { count: 1, reset: t + windowMs });
-      else v.count++;
+      await run(`INSERT INTO rate_limits(key, count, reset_at) VALUES(?, 1, ?)
+        ON CONFLICT(key) DO UPDATE SET
+          count = CASE WHEN reset_at < ? THEN 1 ELSE count + 1 END,
+          reset_at = CASE WHEN reset_at < ? THEN ? ELSE reset_at END`, [k(key), t + windowMs, t, t, t + windowMs]);
     },
-    clear(key) { hits.delete(key); },
+    async clear(key) { await run('DELETE FROM rate_limits WHERE key = ?', [k(key)]); },
   };
 }
-const loginLimiter = makeLimiter({ max: 8, windowMs: 15 * 60 * 1000 });
-const uploadLimiter = makeLimiter({ max: 40, windowMs: 10 * 60 * 1000 });
+const loginLimiter = makeLimiter({ name: 'login', max: 8, windowMs: 15 * 60 * 1000 });
+const uploadLimiter = makeLimiter({ name: 'upload', max: 40, windowMs: 10 * 60 * 1000 });
 
 /* ---------- Validasi ---------- */
 class ValidationError extends Error {
