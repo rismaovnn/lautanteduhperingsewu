@@ -22,6 +22,13 @@ uploads/     foto unggahan lokal (hanya mode lokal)
 vercel.json  pengaturan Vercel
 ```
 
+## Pilihan warna motor
+
+Setiap motor bisa punya pilihan warna (tombol **Pilih Warna** di detail produk). Isi lewat **/admin > Produk > Ubah**,
+bagian **Pilihan warna**: kode warna, nama, dan foto motor untuk warna itu (opsional, maksimal 12 warna).
+Produk yang warnanya belum diisi di admin memakai data cadangan di `assets/js/colors.js`, yang bisa dibuat otomatis
+dari yamaha-motor.co.id dengan `node tools/fetch-colors.js`.
+
 ## A. Menjalankan di komputer
 
 Butuh Node.js 18 atau lebih baru (di Vercel, versi diatur lewat "engines" di package.json; ikuti versi yang disarankan Vercel).

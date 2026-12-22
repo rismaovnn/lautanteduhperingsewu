@@ -655,3 +655,17 @@ html { overflow-x: hidden; }
   .gallery-3 .gal:not(:first-child) figcaption strong { font-size: .7rem; line-height: 1.25; }
 }
 .product-more .btn { max-width: 100%; white-space: normal; text-align: center; line-height: 1.35; }
+
+/* ---------- Pilihan warna produk ---------- */
+.pm-colors { margin-top: .2rem; padding-top: 1rem; border-top: 1px solid var(--line-soft); }
+.pm-color-label { font-size: .78rem; color: var(--muted); letter-spacing: .06em; margin-bottom: .7rem; }
+.pm-color-label strong { color: var(--gold); font-family: var(--font-display); font-weight: 700; }
+.pm-color-empty { font-size: .85rem; color: var(--muted); }
+.pm-swatches { display: flex; flex-wrap: wrap; gap: .6rem; }
+.pm-swatch { width: 68px; height: 50px; padding: 3px; display: grid; place-items: center; background: #0e0d0b; border: 1px solid var(--line); cursor: pointer; transition: border-color .25s var(--ease), transform .25s var(--ease); }
+.pm-swatch img { width: 100%; height: 100%; object-fit: contain; }
+.pm-swatch:hover { transform: translateY(-2px); border-color: var(--gold); }
+.pm-swatch.is-active { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+.pm-swatch:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.pm-swatch:has(.pm-dot) { width: 44px; height: 44px; border-radius: 50%; background: #fff; padding: 4px; }
+.pm-dot { width: 100%; height: 100%; border-radius: 50%; border: 1px solid rgba(0,0,0,.25); }

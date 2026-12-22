@@ -451,7 +451,34 @@
    "badge": "",
    "image": "https://www.yamaha-lampung.com/images/produk_1778121457.png",
    "url": "https://www.yamaha-motor.co.id/product/gear-125/",
-   "desc": "Matic serbaguna 125cc dengan dek lega dan fitur praktis untuk aktivitas harian."
+   "desc": "Matic serbaguna 125cc dengan dek lega dan fitur praktis untuk aktivitas harian.",
+   "colors": [
+    {
+     "name": "Dull Blue",
+     "hex": "#b0d4ea",
+     "image": "https://www.yamaha-motor.co.id/uploads/products/new_product_model_image/2025030717193296301C81889.png"
+    },
+    {
+     "name": "Red",
+     "hex": "#ff0000",
+     "image": "https://www.yamaha-motor.co.id/uploads/products/new_product_model_image/2025030717194744688Q33745.png"
+    },
+    {
+     "name": "Cyan",
+     "hex": "#008b8b",
+     "image": "https://www.yamaha-motor.co.id/uploads/products/new_product_model_image/2025030717200141027R3909.png"
+    },
+    {
+     "name": "Olive",
+     "hex": "#656436",
+     "image": "https://www.yamaha-motor.co.id/uploads/products/new_product_model_image/2025060914163885294K36248.png"
+    },
+    {
+     "name": "Black",
+     "hex": "#000000",
+     "image": "https://www.yamaha-motor.co.id/uploads/products/new_product_model_image/2025030717204097901P46596.png"
+    }
+   ]
   },
   {
    "name": "FREEGO 125",

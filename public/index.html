@@ -427,8 +427,12 @@
         </dl>
         <div class="flex flex-wrap gap-3">
           <a id="pmWa" data-wa href="https://wa.me/6281264799451" target="_blank" rel="noopener" class="btn btn-gold"><i class="fa-brands fa-whatsapp"></i> Tanya via WhatsApp</a>
-          <a id="pmOfficial" href="https://www.yamaha-motor.co.id/products/" target="_blank" rel="noopener" class="btn btn-outline"><i class="fa-solid fa-arrow-up-right-from-square"></i> Lihat di Situs Resmi</a>
+          <button type="button" id="pmColorBtn" class="btn btn-outline" aria-expanded="false" aria-controls="pmColors"><i class="fa-solid fa-palette"></i> Pilih Warna</button>
         </div>
+        <div id="pmColors" class="pm-colors" hidden>
+          <p class="pm-color-label">Warna: <strong id="pmColorName"></strong></p>
+          <div id="pmSwatches" class="pm-swatches" role="radiogroup" aria-label="Pilihan warna"></div>
+          <p id="pmColorEmpty" class="pm-color-empty" hidden>Pilihan warna untuk model ini belum ditampilkan. Tanyakan warna yang tersedia lewat WhatsApp.</p>
       </div>
     </div>
   </div>
@@ -438,6 +442,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/aos/2.3.4/aos.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Swiper/11.0.5/swiper-bundle.min.js" defer></script>
   <script src="/api/data.js" defer></script>
+  <script src="assets/js/colors.js" defer></script>
   <script src="assets/js/main.js" defer></script>
 </body>
 </html>

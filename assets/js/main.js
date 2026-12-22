@@ -214,6 +214,46 @@
     }, 280);
   }
 
+  /* ---------- Pilihan warna di detail produk ---------- */
+  // Data warna ada di assets/js/colors.js (kunci = nama atau seri produk).
+  function colorsFor(p) {
+    const map = (typeof PRODUCT_COLORS !== "undefined" && PRODUCT_COLORS) || {};
+    return (p.colors && p.colors.length ? p.colors : map[p.name] || map[p.series]) || [];
+  }
+
+  function setupColors(p) {
+    const list = colorsFor(p);
+    const btn = $("#pmColorBtn"), panel = $("#pmColors"), box = $("#pmSwatches");
+    const label = (c, i) => c.name || `Warna ${i + 1}`;
+    panel.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+    $("#pmColorEmpty").hidden = list.length > 0;
+    $("#pmColorName").parentElement.hidden = !list.length;
+    box.hidden = !list.length;
+    box.innerHTML = list.map((c, i) => `
+      <button type="button" class="pm-swatch${i === 0 ? " is-active" : ""}" role="radio" aria-checked="${i === 0}" data-ci="${i}" title="${esc(label(c, i))}" aria-label="${esc(label(c, i))}">
+        ${c.hex ? `<span class="pm-dot" style="background:${esc(c.hex)}"></span>` : c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy" decoding="async">` : `<span class="pm-dot" style="background:#999"></span>`}
+      </button>`).join("");
+    if (list.length) $("#pmColorName").textContent = label(list[0], 0);
+    btn.onclick = () => {
+      panel.hidden = !panel.hidden;
+      btn.setAttribute("aria-expanded", String(!panel.hidden));
+    };
+    box.onclick = (e) => {
+      const sw = e.target.closest(".pm-swatch");
+      if (!sw) return;
+      const c = list[+sw.dataset.ci];
+      $$(".pm-swatch", box).forEach((b) => { const on = b === sw; b.classList.toggle("is-active", on); b.setAttribute("aria-checked", String(on)); });
+      $("#pmColorName").textContent = label(c, +sw.dataset.ci);
+      if (c.image) {
+        const alt = `Yamaha ${p.name} warna ${label(c, +sw.dataset.ci)}`;
+        let img = $("#pmMedia img");
+        if (!img) { $("#pmMedia").innerHTML = `<img alt="" width="640" height="440" decoding="async">`; img = $("#pmMedia img"); }
+        img.src = c.image; img.alt = alt;
+      }
+    };
+  }
+
   function initProductModal() {
     const modal = $("#productModal");
     $("#productGrid").addEventListener("click", (e) => {
@@ -221,7 +261,7 @@
       if (!btn) return;
       const p = PRODUCTS[+btn.dataset.detail];
       $("#pmMedia").innerHTML = productMedia(p, +btn.dataset.detail);
-      $("#pmOfficial").href = p.url || "https://www.yamaha-motor.co.id/products/";
+      setupColors(p);
       $("#pmPriceLabel").textContent = p.priceLabel || "Harga OTR Lampung";
       $("#pmCat").textContent = CATEGORIES[p.category] || p.category;
       $("#pmTitle").textContent = p.name;

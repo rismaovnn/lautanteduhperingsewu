@@ -258,3 +258,12 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--ink); flex
 .gal-admin { display: grid; gap: .8rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--line); }
 .gal-admin:last-child { border-bottom: 0; padding-bottom: 0; }
 .gal-admin .field input { width: 100%; min-height: 42px; padding: .55rem .75rem; border: 1px solid var(--line-strong); background: #fff; border-radius: 0; }
+
+/* ---------- Pilihan warna produk ---------- */
+.colors-list { display: grid; gap: .8rem; }
+.color-row { display: grid; gap: .8rem; padding: .9rem; border: 1px solid var(--line); background: #faf8f2; }
+.color-top { display: grid; grid-template-columns: 44px 1fr auto; gap: .6rem; align-items: center; }
+.color-top input[type=text] { width: 100%; min-width: 0; padding: .55rem .7rem; border: 1px solid var(--line); background: #fff; font: inherit; }
+.color-top input[type=text]:focus { outline: 2px solid var(--gold); outline-offset: 0; border-color: var(--ink); }
+.color-pick { width: 44px; height: 38px; padding: 2px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+.colors-empty { margin: 0; }

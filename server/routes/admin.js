@@ -7,7 +7,7 @@ const cfg = require('../config');
 const { all, get, run, batch, now, getSetting, setSettingStmt, log } = require('../db');
 const S = require('../security');
 const { saveImage } = require('../storage');
-const { invalidate, CATEGORIES } = require('../dataJs');
+const { invalidate, parseColors, CATEGORIES } = require('../dataJs');
 const { WA_BUBBLE_DEFAULT, OFFER_DEFAULT, GALLERY_DEFAULT } = require('../defaults');
 
 const router = express.Router();
@@ -94,8 +94,20 @@ router.get('/summary', A(async (req, res) => {
 /* =====================  Produk  ===================== */
 const productOut = (r) => ({
   id: r.id, name: r.name, series: r.series, category: r.category, cc: r.cc, price: r.price, badge: r.badge,
-  priceLabel: r.price_label, image: r.image, url: r.url, desc: r.desc, active: !!r.active, sortOrder: r.sort_order,
+  priceLabel: r.price_label, image: r.image, url: r.url, desc: r.desc, colors: parseColors(r.colors), active: !!r.active, sortOrder: r.sort_order,
 });
+// Pilihan warna: maksimal 12, tiap warna punya nama, kode warna (#rrggbb), dan foto (opsional)
+function colorsIn(raw) {
+  if (raw === undefined || raw === null || raw === '') return '[]';
+  if (!Array.isArray(raw)) throw new S.ValidationError('Format pilihan warna tidak valid.', 'colors');
+  if (raw.length > 12) throw new S.ValidationError('Pilihan warna maksimal 12 per motor.', 'colors');
+  return JSON.stringify(raw.map((c, i) => {
+    const name = S.str(c && c.name, 'colors', `Nama warna ke-${i + 1}`, { min: 1, max: 30 });
+    const hex = S.clean(c && c.hex).toLowerCase();
+    if (!/^#[0-9a-f]{6}$/.test(hex)) throw new S.ValidationError(`Kode warna "${name}" tidak valid.`, 'colors');
+    return { name, hex, image: S.safeUrl(c && c.image, 'colors', `Foto warna "${name}"`) };
+  }));
+}
 function productIn(b) {
   const category = S.clean(b.category);
   if (!CATEGORIES[category] || category === 'all') throw new S.ValidationError('Pilih kategori motor.', 'category');
@@ -110,6 +122,7 @@ function productIn(b) {
     image: S.safeUrl(b.image, 'image', 'Foto'),
     url: S.safeUrl(b.url, 'url', 'Link situs resmi'),
     desc: S.str(b.desc, 'desc', 'Deskripsi', { max: 400 }),
+    colors: colorsIn(b.colors),
     active: b.active === undefined || S.bool(b.active) ? 1 : 0,
   };
 }
@@ -127,9 +140,9 @@ router.get('/products', A(async (req, res) => {
 router.post('/products', A(async (req, res) => {
   const v = productIn(req.body || {});
   const max = (await get('SELECT COALESCE(MAX(sort_order), -1) m FROM products')).m;
-  const info = await run(`INSERT INTO products(name, series, category, cc, price, badge, price_label, image, url, desc, active, sort_order, updated_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-  [v.name, v.series, v.category, v.cc, v.price, v.badge, v.price_label, v.image, v.url, v.desc, v.active, max + 1, now()]);
+  const info = await run(`INSERT INTO products(name, series, category, cc, price, badge, price_label, image, url, desc, colors, active, sort_order, updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  [v.name, v.series, v.category, v.cc, v.price, v.badge, v.price_label, v.image, v.url, v.desc, v.colors, v.active, max + 1, now()]);
   invalidate();
   await log(req.user.username, 'Menambah produk', v.name);
   res.status(201).json(productOut(await getProduct(info.lastInsertRowid)));
@@ -138,8 +151,8 @@ router.put('/products/:id', A(async (req, res) => {
   const id = idParam(req);
   if (!(await getProduct(id))) throw notFound('Produk');
   const v = productIn(req.body || {});
-  await run(`UPDATE products SET name=?, series=?, category=?, cc=?, price=?, badge=?, price_label=?, image=?, url=?, desc=?, active=?, updated_at=? WHERE id=?`,
-    [v.name, v.series, v.category, v.cc, v.price, v.badge, v.price_label, v.image, v.url, v.desc, v.active, now(), id]);
+  await run(`UPDATE products SET name=?, series=?, category=?, cc=?, price=?, badge=?, price_label=?, image=?, url=?, desc=?, colors=?, active=?, updated_at=? WHERE id=?`,
+    [v.name, v.series, v.category, v.cc, v.price, v.badge, v.price_label, v.image, v.url, v.desc, v.colors, v.active, now(), id]);
   invalidate();
   await log(req.user.username, 'Mengubah produk', v.name);
   res.json(productOut(await getProduct(id)));
@@ -160,9 +173,9 @@ router.post('/products/:id/duplicate', A(async (req, res) => {
   if (!p) throw notFound('Produk');
   const rs = await batch([
     { sql: 'UPDATE products SET sort_order = sort_order + 1 WHERE sort_order > ?', args: [p.sort_order] },
-    { sql: `INSERT INTO products(name, series, category, cc, price, badge, price_label, image, url, desc, active, sort_order, updated_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,0,?,?)`,
-    args: [`${p.name} (salinan)`.slice(0, 80), p.series, p.category, p.cc, p.price, p.badge, p.price_label, p.image, p.url, p.desc, p.sort_order + 1, now()] },
+    { sql: `INSERT INTO products(name, series, category, cc, price, badge, price_label, image, url, desc, colors, active, sort_order, updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,0,?,?)`,
+    args: [`${p.name} (salinan)`.slice(0, 80), p.series, p.category, p.cc, p.price, p.badge, p.price_label, p.image, p.url, p.desc, p.colors || '[]', p.sort_order + 1, now()] },
   ]);
   invalidate();
   await log(req.user.username, 'Menduplikat produk', p.name);

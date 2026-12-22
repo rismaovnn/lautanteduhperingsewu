@@ -126,8 +126,8 @@ async function seedIfEmpty() {
     setSettingStmt('popup', seed.POPUP),
   ];
   seed.PRODUCTS.forEach((p, i) => stmts.push({
-    sql: 'INSERT INTO products(name, series, category, cc, price, badge, price_label, image, url, desc, active, sort_order, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?)',
-    args: [p.name, p.series || '', p.category, p.cc || 0, p.price || 0, p.badge || '', p.priceLabel || '', p.image || '', p.url || '', p.desc || '', i, t],
+    sql: 'INSERT INTO products(name, series, category, cc, price, badge, price_label, image, url, desc, colors, active, sort_order, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,1,?,?)',
+    args: [p.name, p.series || '', p.category, p.cc || 0, p.price || 0, p.badge || '', p.priceLabel || '', p.image || '', p.url || '', p.desc || '', JSON.stringify(p.colors || []), i, t],
   }));
   seed.PROMOS.forEach((p, i) => stmts.push({
     sql: 'INSERT INTO promos(label, title, desc, cta, message, icon, image, active, sort_order, updated_at) VALUES(?,?,?,?,?,?,?,1,?,?)',
@@ -169,6 +169,8 @@ function init() {
         try { await c.execute('PRAGMA busy_timeout = 8000'); await c.execute('PRAGMA journal_mode = WAL'); } catch { /* abaikan */ }
       }
       await batch(SCHEMA.map((sql) => ({ sql })));
+      // Kolom pilihan warna produk (untuk database lama yang dibuat sebelum fitur ini)
+      try { await c.execute("ALTER TABLE products ADD COLUMN colors TEXT NOT NULL DEFAULT '[]'"); } catch { /* kolom sudah ada */ }
       await seedIfEmpty();
       await ensureFirstAdmin();
     })().catch((e) => { initPromise = null; throw e; });

@@ -13,6 +13,10 @@ const TTL = cfg.isServerless ? 5000 : Infinity;
 let cache = null;
 let cacheAt = 0;
 const invalidate = () => { cache = null; };
+// Pilihan warna tersimpan sebagai teks JSON di database
+function parseColors(raw) {
+  try { const a = JSON.parse(raw || '[]'); return Array.isArray(a) ? a : []; } catch { return []; }
+}
 
 const render = ({ SITE, PRODUCTS, PROMOS, POPUP }) => {
   const j = (o) => JSON.stringify(o, null, 1);
@@ -38,6 +42,8 @@ async function build() {
     const p = { name: r.name, series: r.series || r.name, category: r.category, cc: r.cc, price: r.price, badge: r.badge };
     if (r.price_label) p.priceLabel = r.price_label;
     p.image = r.image; p.url = r.url; p.desc = r.desc;
+    const colors = parseColors(r.colors);
+    if (colors.length) p.colors = colors;
     return p;
   });
   const PROMOS = (await all('SELECT * FROM promos WHERE active = 1 ORDER BY sort_order, id')).map((r) => ({
@@ -65,4 +71,4 @@ async function getDataJs() {
   }
 }
 
-module.exports = { getDataJs, invalidate, CATEGORIES };
+module.exports = { getDataJs, invalidate, parseColors, CATEGORIES };

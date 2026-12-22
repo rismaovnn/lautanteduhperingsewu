@@ -432,9 +432,38 @@
     catch (e) { toast(e.message, 'bad'); }
   }
 
+  // Editor pilihan warna: tiap warna punya kode warna, nama, dan foto motor (opsional)
+  function colorsField(initial) {
+    const list = h('div', { class: 'colors-list' });
+    const err = h('p', { class: 'err', hidden: true, role: 'alert' });
+    const empty = h('p', { class: 'hint colors-empty' }, 'Belum ada pilihan warna. Tombol "Pilih Warna" di website akan memberi catatan untuk bertanya via WhatsApp.');
+    const rows = [];
+    const addBtn = h('button', { type: 'button', class: 'btn btn-sm', onclick: () => add() }, ic('plus'), 'Tambah warna');
+    function refresh() { empty.hidden = rows.length > 0; addBtn.disabled = rows.length >= 12; }
+    function add(c = {}) {
+      const hex = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(c.hex || '') ? c.hex : '#999999', 'aria-label': 'Kode warna', class: 'color-pick' });
+      const name = h('input', { type: 'text', value: c.name || '', placeholder: 'Nama warna, contoh: Dull Blue', maxLength: 30, 'aria-label': 'Nama warna', autocomplete: 'off' });
+      const img = imageField({ label: 'Foto motor untuk warna ini (opsional)', value: c.image || '', hint: 'Foto ini muncul saat pembeli memilih warna tersebut.' });
+      const row = { hex, name, img };
+      row.el = h('div', { class: 'color-row' },
+        h('div', { class: 'color-top' }, hex, name,
+          h('button', { type: 'button', class: 'btn btn-quiet btn-icon btn-sm', 'aria-label': 'Hapus warna ini', onclick: () => { rows.splice(rows.indexOf(row), 1); row.el.remove(); refresh(); } }, ic('trash'))),
+        img.el);
+      rows.push(row); list.append(row.el); refresh();
+    }
+    (initial || []).forEach(add);
+    refresh();
+    const el = h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Pilihan warna'), list, empty, h('div', {}, addBtn), err);
+    return {
+      el, control: addBtn,
+      get: () => rows.map((r) => ({ name: r.name.value.trim(), hex: r.hex.value, image: r.img.get() })),
+      clear() { err.hidden = true; }, error(m) { err.textContent = m; err.hidden = false; },
+    };
+  }
+
   function openProductDrawer(p) {
     const isNew = !p;
-    const cur = p || { name: '', series: '', category: 'maxi', cc: '', price: 0, badge: '', priceLabel: '', image: '', url: '', desc: '', active: true };
+    const cur = p || { name: '', series: '', category: 'maxi', cc: '', price: 0, badge: '', priceLabel: '', image: '', url: '', desc: '', colors: [], active: true };
     const seriesList = h('datalist', { id: 'seriesList' }, [...new Set(state.products.map((x) => x.series).filter(Boolean))].sort().map((s) => h('option', { value: s })));
     const F = {};
     F.name = textField('name', 'Nama motor', cur.name, { max: 80, required: true });
@@ -448,6 +477,7 @@
     F.badge = textField('badge', 'Label khusus', cur.badge, { max: 30, placeholder: 'Contoh: Baru, 70th Livery', hint: 'Tampil di pojok foto. Kosongkan bila tidak perlu.' });
     F.url = textField('url', 'Link situs resmi Yamaha', cur.url, { type: 'url', max: 300, placeholder: 'https://www.yamaha-motor.co.id/product/…' });
     F.desc = areaField('desc', 'Deskripsi singkat', cur.desc, { max: 400, rows: 4 });
+    F.colors = colorsField(cur.colors);
     const img = imageField({ label: 'Foto motor', value: cur.image, hint: 'Foto motor tampak samping dengan latar transparan atau putih terlihat paling rapi.', onChange: updatePreview });
     const activeSw = switchBtn(cur.active, null, 'Tampilkan di website');
 
@@ -473,7 +503,7 @@
     const saveBtn = h('button', { type: 'button', class: 'btn btn-primary' }, isNew ? 'Simpan produk' : 'Simpan perubahan');
     const body = h('div', { class: 'drawer-body' },
       h('div', { class: 'stack' }, seriesList, F.name.el, h('div', { class: 'grid2' }, F.series.el, F.category.el), h('div', { class: 'grid2' }, F.cc.el, F.price.el), F.priceLabel.el,
-        img.el, h('div', { class: 'grid2' }, F.badge.el, F.url.el), F.desc.el,
+        img.el, F.colors.el, h('div', { class: 'grid2' }, F.badge.el, F.url.el), F.desc.el,
         h('div', { class: 'switch-row' }, activeSw, h('span', {}, 'Tampilkan di website'))),
       h('div', { class: 'preview-col' }, h('span', { class: 'lbl' }, 'Pratinjau kartu di website'), preview));
     const dr = openDrawer({ title: isNew ? 'Tambah produk' : `Ubah ${cur.name}`, body, footer: h('div', { class: 'drawer-foot' }, h('button', { type: 'button', class: 'btn', onclick: () => dr.close() }, 'Batal'), saveBtn) });
@@ -485,7 +515,7 @@
       const payload = {
         name: F.name.control.value, series: F.series.control.value, category: F.category.control.value, cc: F.cc.control.value || 0,
         price: F.price.value(), priceLabel: F.priceLabel.control.value, badge: F.badge.control.value, url: F.url.control.value,
-        desc: F.desc.control.value, image: img.get(), active: activeSw.get(),
+        desc: F.desc.control.value, image: img.get(), colors: F.colors.get(), active: activeSw.get(),
       };
       saveBtn.disabled = true; saveBtn.textContent = 'Menyimpan…';
       try {
